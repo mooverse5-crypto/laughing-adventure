@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(manor C CXX)
+find_package(OpenXR REQUIRED CONFIG)
+set(GLUE ${ANDROID_NDK}/sources/android/native_app_glue)
+add_library(manor SHARED main.cpp ${GLUE}/android_native_app_glue.c)
+target_include_directories(manor PRIVATE ${GLUE})
+target_link_options(manor PRIVATE -u ANativeActivity_onCreate)
+target_link_libraries(manor OpenXR::openxr_loader android log EGL GLESv3 aaudio z)
