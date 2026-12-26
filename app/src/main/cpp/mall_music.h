@@ -16,7 +16,7 @@ struct MallMusic {
     jmethodID start = nullptr;
     jmethodID pause = nullptr;
     jmethodID seekTo = nullptr;
-    jmethodID setVolume = nullptr;
+    jmethodID setVolumeMethod = nullptr;
     jmethodID getAudioSessionId = nullptr;
     bool prepared = false;
     bool playing = false;
@@ -80,10 +80,10 @@ struct MallMusic {
         start = env->GetMethodID(playerClass, "start", "()V");
         pause = env->GetMethodID(playerClass, "pause", "()V");
         seekTo = env->GetMethodID(playerClass, "seekTo", "(I)V");
-        setVolume = env->GetMethodID(playerClass, "setVolume", "(FF)V");
+        setVolumeMethod = env->GetMethodID(playerClass, "setVolume", "(FF)V");
         getAudioSessionId = env->GetMethodID(playerClass, "getAudioSessionId", "()I");
         if (!check(env, "look up MediaPlayer methods") || !constructor || !setDataSource ||
-            !setLooping || !prepare || !start || !pause || !seekTo || !setVolume || !getAudioSessionId) {
+            !setLooping || !prepare || !start || !pause || !seekTo || !setVolumeMethod || !getAudioSessionId) {
             env->DeleteLocalRef(playerClass);
             return false;
         }
@@ -142,32 +142,41 @@ struct MallMusic {
             return;
         }
 
-        env->CallVoidMethod(reverb, room, static_cast<jshort>(-1000));
-        if (!check(env, "set reverb room")) goto done;
-        env->CallVoidMethod(reverb, roomHigh, static_cast<jshort>(-500));
-        if (!check(env, "set reverb high-frequency level")) goto done;
-        env->CallVoidMethod(reverb, decay, static_cast<jint>(3200));
-        if (!check(env, "set reverb decay")) goto done;
-        env->CallVoidMethod(reverb, decayHigh, static_cast<jshort>(700));
-        if (!check(env, "set reverb high-frequency decay")) goto done;
-        env->CallVoidMethod(reverb, reflections, static_cast<jshort>(-1000));
-        if (!check(env, "set reverb reflections")) goto done;
-        env->CallVoidMethod(reverb, reflectionsDelay, static_cast<jint>(80));
-        if (!check(env, "set reverb reflection delay")) goto done;
-        env->CallVoidMethod(reverb, reverbLevel, static_cast<jshort>(-800));
-        if (!check(env, "set reverb level")) goto done;
-        env->CallVoidMethod(reverb, diffusion, static_cast<jshort>(850));
-        if (!check(env, "set reverb diffusion")) goto done;
-        env->CallVoidMethod(reverb, density, static_cast<jshort>(900));
-        if (!check(env, "set reverb density")) goto done;
-        const jint status = env->CallIntMethod(reverb, enabled, JNI_TRUE);
-        if (!check(env, "enable EnvironmentalReverb")) goto done;
-        if (status != 0) {
-            __android_log_print(ANDROID_LOG_WARN, "manor", "Environmental reverb is unavailable");
+        auto setShort = [&](jmethodID method, jshort value, const char* operation) {
+            env->CallVoidMethod(reverb, method, value);
+            return check(env, operation);
+        };
+        bool configured =
+            setShort(room, -1000, "set reverb room") &&
+            setShort(roomHigh, -500, "set reverb high-frequency level");
+        if (configured) {
+            env->CallVoidMethod(reverb, decay, static_cast<jint>(3200));
+            configured = check(env, "set reverb decay");
+        }
+        configured = configured && setShort(decayHigh, 700, "set reverb high-frequency decay") &&
+            setShort(reflections, -1000, "set reverb reflections");
+        if (configured) {
+            env->CallVoidMethod(reverb, reflectionsDelay, static_cast<jint>(80));
+            configured = check(env, "set reverb reflection delay");
+        }
+        configured = configured && setShort(reverbLevel, -800, "set reverb level") &&
+            setShort(diffusion, 850, "set reverb diffusion") &&
+            setShort(density, 900, "set reverb density");
+        jint status = -1;
+        if (configured) {
+            status = env->CallIntMethod(reverb, enabled, JNI_TRUE);
+            configured = check(env, "enable EnvironmentalReverb");
+        }
+        if (!configured || status != 0) {
+            if (configured) __android_log_print(ANDROID_LOG_WARN, "manor", "Environmental reverb is unavailable");
+            const jmethodID releaseEffect = env->GetMethodID(reverbClass, "release", "()V");
+            if (releaseEffect) {
+                env->CallVoidMethod(reverb, releaseEffect);
+                check(env, "release unavailable reverb");
+            }
             env->DeleteGlobalRef(reverb);
             reverb = nullptr;
         }
-    done:
         env->DeleteLocalRef(reverbClass);
     }
 
@@ -179,7 +188,7 @@ struct MallMusic {
             prepared = true;
             enableReverb(env);
         }
-        env->CallVoidMethod(player, setVolume, volume, volume);
+        env->CallVoidMethod(player, setVolumeMethod, volume, volume);
         if (!check(env, "set music volume")) return;
         env->CallVoidMethod(player, start);
         if (check(env, "start music")) playing = true;
@@ -187,7 +196,7 @@ struct MallMusic {
 
     void setVolume(JNIEnv* env, float volume) {
         if (!player || !prepared || !playing) return;
-        env->CallVoidMethod(player, setVolume, volume, volume);
+        env->CallVoidMethod(player, setVolumeMethod, volume, volume);
         check(env, "update music volume");
     }
 
