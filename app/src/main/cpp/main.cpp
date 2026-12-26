@@ -341,23 +341,23 @@ void android_main(android_app*app){
       auto frameAt=[&](float x,float z){V a={x-1.25f,0,z},b={x-1.25f,3.25f,z},c={x+1.25f,3.25f,z},d={x+1.25f,0,z};
        draw(*by[11],seg(a,b,.07f),0,white);draw(*by[11],seg(b,c,.07f),0,white);draw(*by[11],seg(c,d,.07f),0,white);};
       float md=hypotf(head.x+7,head.z-19);
-      if(!casualMode&&!inVoid&&md<30){
-       M glass=tr(-7,0,19)*scl(2.4f,3.2f,1);V silver={.07f,.08f,.13f};
-       if(cam.z>19){ // stencil window: a reflected you, and her standing behind you
+      if((casualMode||!inVoid)&&md<30){
+       M glass=tr(-7,0,19)*scl(2.4f,3.2f,1);V silver=casualMode?V{.24f,.38f,.46f}:V{.07f,.08f,.13f};
+       if(casualMode||cam.z>19){ // stencil the reflected player; story mode can also show the mirror encounter
         glEnable(GL_STENCIL_TEST);glStencilFunc(GL_ALWAYS,1,255);glStencilOp(GL_KEEP,GL_KEEP,GL_REPLACE);draw(*by[9],glass,0,silver,0);
         glStencilFunc(GL_EQUAL,1,255);glStencilOp(GL_KEEP,GL_KEEP,GL_KEEP);glDepthFunc(GL_ALWAYS);glDepthRangef(1,1);draw(*by[9],glass,0,silver,0);glDepthRangef(0,1);glDepthFunc(GL_LESS);
         glUniform1f(udark,0);pre=tr(0,0,38-(seq>0?seq*2.5f:0))*scl(1,1,-1);
         chimp(head+V{0,.17f,0},bodyYaw);body();
-        if(md<4.5f){V g=head-fwd*1.1f;draw(*by[9],tr(g.x,0,g.z)*rot(1,atan2f(cam.x-g.x,38-cam.z-g.z))*scl(1.5f,2,1),0,white,P-1);}
+        if(!casualMode&&md<4.5f){V g=head-fwd*1.1f;draw(*by[9],tr(g.x,0,g.z)*rot(1,atan2f(cam.x-g.x,38-cam.z-g.z))*scl(1.5f,2,1),0,white,P-1);}
         pre=ident();glDisable(GL_STENCIL_TEST);glUniform1f(udark,dk);
        }else draw(*by[9],glass,0,silver,0);
        frameAt(-7,19);glUniform1f(udark,0);
-       float crack=seq>=0?1:std::min(1.f,std::max(0.f,(4.5f-md)/2));
+       float crack=casualMode?0:seq>=0?1:std::min(1.f,std::max(0.f,(4.5f-md)/2));
        if(crack>0)for(int k=0;k<11;k++){float a=k*.57f,l=(.55f+.3f*(k%3))*crack;V c={-7,1.7f,19.03f},m=c+V{cosf(a)*l*.5f,sinf(a+.25f)*l*.5f,0};
         draw(*by[12],seg(c,m,.008f),0,white);draw(*by[12],seg(m,c+V{cosf(a)*l,sinf(a)*l,0},.005f),0,white);}
        if(seq>=0)for(int k=0;k<36;k++){float x=(k%6)*.4f-1,y=.25f+(k/6)*.5f;
         draw(*by[16],tr(-7+x*(1+seq*.6f),y+(y-1.7f)*seq*.6f-seq*seq*.2f,19.05f+seq*(.2f+.12f*(k%4)))*rot(0,seq*(1+k%3))*rot(1,seq*(k%5)),0,white);}
-       if(md<8)cube(tr(-7,1.7f,18.2f));
+       if(!casualMode&&md<8)cube(tr(-7,1.7f,18.2f));
       }
       if(!casualMode&&inVoid){glUniform1f(udark,0);V o={0,0,600},off={head.x,0,head.z-600};
        for(int k=0;k<10;k++){float a=k*.6283f+.31f,r=k&1?4.f:6.5f;V w=o+V{cosf(a)*r,0,sinf(a)*r}+rotY(off,a*2);chimp({w.x,head.y+.17f,w.z},atan2f(w.x-o.x,w.z-o.z));}

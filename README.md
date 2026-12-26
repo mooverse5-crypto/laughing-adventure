@@ -7,7 +7,7 @@
 Build: push to GitHub (Actions > Build APK), or `gradle assembleDebug`.
 The APK is built from `app/`. `original_godot/` is the separate Godot prototype.
 
-- **Mirror** (left of the start): walk up to it. It cracks, shatters and pulls you into the void; walk into the light to leave.
+- **Mirror** (left of the start): in Casual mode, look into it to see your reflected avatar and tracked arms. In Story mode it can crack, shatter, and pull you into the void.
 - **Pink camera:** press A or X to place or remove it; its screen films you.
 
 ## Controls (Gorilla Tag style)
