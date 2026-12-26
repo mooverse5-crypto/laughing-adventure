@@ -1,6 +1,6 @@
 # Kawaii Manor 2.0
 
-**Casual mode:** explore the manor without the monster, jump scares, or horror effects. Press **A** or **X** at the title to switch to Story mode; press a trigger to start.
+**Casual mode:** explore the manor without the monster or its horror effects. Press **A** or **X** at the title to switch to Story mode; press a trigger to start. The optional slide leads to a separate horror sequence with jumpscares.
 
 **Story mode:** take her 5 red bows and reach the door. She moves when you look away. Stare 3 seconds and she charges.
 
@@ -9,6 +9,7 @@ The APK is built from `app/`. `original_godot/` is the separate Godot prototype.
 
 - **Mirror** (left of the start): in Casual mode, look into it to see your reflected avatar and tracked arms. In Story mode it can crack, shatter, and pull you into the void.
 - **Pink camera:** press A or X to place or remove it; its screen films you.
+- **Neon slide** (map corner): ride the black-and-pink slide through a zoom-and-spin transition into a dark abandoned mall. Flickering Christmas lights, the supplied echoing music track, dirt, and jumpscares intensify as you explore. Pass through the glowing white wall to escape back to the manor.
 
 ## Controls (Gorilla Tag style)
 - **Arm swing** – swing your arms to walk / run (stronger while gripping). Free-swing still works at lower strength.

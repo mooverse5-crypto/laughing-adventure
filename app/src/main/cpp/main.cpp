@@ -18,6 +18,7 @@
 #include <cstdio>
 #include "illusion.h"
 #include "audio.h"
+#include "mall_music.h"
 #include "game.h"
 #include "mirror.h"
 #define CHECK(x) do{XrResult r_=(x);if(XR_FAILED(r_)){__android_log_print(ANDROID_LOG_ERROR,"manor","%s: %d",#x,(int)r_);abort();}}while(0)
@@ -43,6 +44,7 @@ static float len(V a){return sqrtf(dot(a,a));}
 static V norm(V a){float l=len(a);return l>1e-5f?a*(1/l):V{0,1,0};}
 static V cross(V a,V b){return {a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x};}
 static V rotY(V v,float a){float c=cosf(a),s=sinf(a);return {c*v.x+s*v.z,v.y,-s*v.x+c*v.z};}
+#include "mall.h"
 static M scl(float x,float y,float z){M r=ident();r.m[0]=x;r.m[5]=y;r.m[10]=z;return r;}
 static M seg(V a,V b,float r){V d=b-a,y=norm(d),x=norm(cross(y,fabsf(y.y)<.9f?V{0,1,0}:V{1,0,0})),z=cross(x,y);
  return {{x.x*r,x.y*r,x.z*r,0, d.x,d.y,d.z,0, z.x*r,z.y*r,z.z*r,0, a.x,a.y,a.z,1}};}
@@ -61,7 +63,7 @@ void main(){vec3 C=vec3(-40,0,-35),w=(m*vec4(p,1.)).xyz,r=w-C;
   r.x+=g*.9*step(.75,fract(sin(floor(w.y*3.)+floor(tm*9.))*437.5))*sin(tm*31.);w=C+r;}
  uv=t;col=c;wp=w;gl_Position=vp*vec4(w,1.);})";
 static const char*FS=R"(#version 300 es
-precision highp float;uniform sampler2D s;uniform vec3 eye,tint,sky;uniform float fog,flash,fade,lit,warp,gl,tm,dark;uniform vec3 look;
+precision highp float;uniform sampler2D s;uniform vec3 eye,tint,sky;uniform float fog,flash,fade,lit,warp,gl,tm,dark,dirt;uniform vec3 look;
 in vec2 uv;in vec3 col,wp;out vec4 o;
 float h(vec2 p){return fract(sin(dot(p,vec2(12.99,78.23)))*43758.5);}
 float nz(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
@@ -72,6 +74,7 @@ void main(){vec4 t=texture(s,uv);if(t.a<.5)discard;vec3 c=t.rgb*col*tint;
  float near=1.-smoothstep(4.,22.,length(wp.xz-vec2(-40,-35)));
  c=mix(c,c.brg*1.5,near*gl*step(.55,nz(vec2(wp.y*2.+floor(tm*6.),0.))));
  c=mix(c,c*(1.+.8*sin(vec3(0,2.1,4.2)+wp.y+tm*1.5)),near*warp);
+ if(dirt>0.){float grit=nz(gl_FragCoord.xy*.08+vec2(tm*.05));c=mix(c,c*vec3(.42,.32,.22),dirt*(.35+.35*grit));}
  c=mix(sky,c,exp(-pow(length(wp-eye)*fog,2.)));
  o=vec4(mix(mix(c,vec3(1),flash),vec3(0),fade),1.);})";
 
@@ -137,7 +140,7 @@ void android_main(android_app*app){
  for(int i=0;i<2;i++){GLuint s=glCreateShader(i?GL_FRAGMENT_SHADER:GL_VERTEX_SHADER);glShaderSource(s,1,i?&FS:&VS,nullptr);glCompileShader(s);GLint ok;glGetShaderiv(s,GL_COMPILE_STATUS,&ok);if(!ok){char log[1024];glGetShaderInfoLog(s,1024,nullptr,log);__android_log_print(ANDROID_LOG_ERROR,"manor","shader: %s",log);abort();}glAttachShader(prog,s);}
  glLinkProgram(prog);
  auto U=[&](const char*n){return glGetUniformLocation(prog,n);};
- GLint uvp=U("vp"),um=U("m"),ueye=U("eye"),utint=U("tint"),usky=U("sky"),uf=U("fog"),ufl=U("flash"),ufade=U("fade"),ulit=U("lit"),uw=U("warp"),ug=U("gl"),utm=U("tm"),udark=U("dark"),ulook=U("look");
+ GLint uvp=U("vp"),um=U("m"),ueye=U("eye"),utint=U("tint"),usky=U("sky"),uf=U("fog"),ufl=U("flash"),ufade=U("fade"),ulit=U("lit"),uw=U("warp"),ug=U("gl"),utm=U("tm"),udark=U("dark"),udirt=U("dirt"),ulook=U("look");
 
  // assets
  AAsset*asset=AAssetManager_open(app->activity->assetManager,"scene.z",AASSET_MODE_BUFFER);if(!asset)abort();
@@ -166,13 +169,23 @@ void android_main(android_app*app){
  bool casualMode=true,casualStarted=false;
  Illusion ill;Game game;V hud={0,1.6f,23};
  bool inVoid=false,camOn=false;float seq=-1,voidT=0,spd=0;V camPos={};std::vector<float> lines;int frame=0;
+ enum class SlidePhase{IDLE,RIDE,SPIN,BLACKOUT,MALL,ESCAPE,DONE};
+ SlidePhase slidePhase=SlidePhase::IDLE;
+ float slideTime=0,spinSpeed=0,mallDepth=0,scareCooldown=0,scareFlash=0;
+ V slideStart={},slideEnd={};bool mallFigures[8]={};
  GLuint lv,lb,camTex,camFbo,camDepth;glGenVertexArrays(1,&lv);glGenBuffers(1,&lb);glBindVertexArray(lv);glBindBuffer(GL_ARRAY_BUFFER,lb);
  for(int a=0;a<3;a++){glEnableVertexAttribArray(a);glVertexAttribPointer(a,a==1?2:3,GL_FLOAT,GL_FALSE,32,(void*)(intptr_t)(a==0?0:a==1?12:20));}glBindVertexArray(0);
  glGenTextures(1,&camTex);glBindTexture(GL_TEXTURE_2D,camTex);glTexImage2D(GL_TEXTURE_2D,0,GL_SRGB8_ALPHA8,512,288,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
  glGenRenderbuffers(1,&camDepth);glBindRenderbuffer(GL_RENDERBUFFER,camDepth);glRenderbufferStorage(GL_RENDERBUFFER,GL_DEPTH24_STENCIL8,512,288);
  glGenFramebuffers(1,&camFbo);glBindFramebuffer(GL_FRAMEBUFFER,camFbo);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,camTex,0);glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_STENCIL_ATTACHMENT,GL_RENDERBUFFER,camDepth);
- tex.push_back(camTex);static Audio audio;audio.start();
+ tex.push_back(camTex);
+ GLuint flatTex;glGenTextures(1,&flatTex);glBindTexture(GL_TEXTURE_2D,flatTex);const unsigned char whitePixel[4]={255,255,255,255};
+ glTexImage2D(GL_TEXTURE_2D,0,GL_SRGB8_ALPHA8,1,1,0,GL_RGBA,GL_UNSIGNED_BYTE,whitePixel);
+ glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+ MallScene mallScene;mallScene.initialize();
+ MallMusic mallMusic;if(!mallMusic.load(app,env))__android_log_print(ANDROID_LOG_ERROR,"manor","Mall music could not be initialized");
+ static Audio audio;audio.start();
  while(!app->destroyRequested){
   int ev;android_poll_source*src;
   while(ALooper_pollOnce(running?0:50,nullptr,&ev,(void**)&src)>=0){if(src)src->process(app,src);if(app->destroyRequested)break;}
@@ -234,73 +247,132 @@ void android_main(android_app*app){
     if(climbY>0.4f)armV.y+=std::min(climbY,6.f);
     armV.y*=expf(-4.f*dt); // damp vertical so you don't float forever
     rig=rig+(stickV+armV)*dt;
-    if(rig.y<0){rig.y=0;armV.y=0;} // keep origin on ground plane
+    const bool alreadyInMall=slidePhase==SlidePhase::MALL||slidePhase==SlidePhase::ESCAPE;
+    if(rig.y<0&&!alreadyInMall){rig.y=0;armV.y=0;} // keep origin on ground plane
 
     // solid tree trunks and map edge
     V off=rotY(hl,yaw);
     auto solid=[&](float x,float z){float dx=rig.x+off.x-x,dz=rig.z+off.z-z,d=hypotf(dx,dz);if(d<.8f&&d>.001f){rig.x+=dx*(.8f-d)/d;rig.z+=dz*(.8f-d)/d;}};
-    for(auto&tree:trees)solid(tree.x,tree.y);
-    if(!casualMode)solid(ill.X,ill.Z);
+    if(!alreadyInMall)for(auto&tree:trees)solid(tree.x,tree.y);
+    if(!casualMode&&!alreadyInMall)solid(ill.X,ill.Z);
     rig.x=std::min(110.f,std::max(-110.f,rig.x));if(rig.z<300)rig.z=std::min(110.f,std::max(-110.f,rig.z));
     // the door is now a shortcut near the hidden tree (it no longer closes the game)
-    if(!casualMode&&!fading&&game.bows<5&&hypotf(rig.x+off.x-6,rig.z+off.z-17)<1.1f)fading=true;
+    if(!alreadyInMall&&!casualMode&&!fading&&game.bows<5&&hypotf(rig.x+off.x-6,rig.z+off.z-17)<1.1f)fading=true;
     if(fading){fade+=dt*2;if(fade>=1){fade=1;fading=false;yaw=0;rig={ill.X-hl.x,0,ill.Z+22-hl.z};stickV=armV=V{};}}
     else fade=std::max(0.f,fade-dt*1.5f);
     V me=rig+up+rotY(hl,yaw);
     bool triggerPressed=trig[0]>.7f||trig[1]>.7f;
     int ev=0;
     if(casualMode){if(!casualStarted&&triggerPressed)casualStarted=true;}
-    else if(!inVoid)ev=game.update(me.x,me.y,me.z,look.x,look.y,look.z,triggerPressed,hypotf(me.x-6,me.z-17)<1.5f,dt);
+    else if(!inVoid&&!alreadyInMall&&(slidePhase==SlidePhase::IDLE||slidePhase==SlidePhase::DONE))
+     ev=game.update(me.x,me.y,me.z,look.x,look.y,look.z,triggerPressed,hypotf(me.x-6,me.z-17)<1.5f,dt);
     auto buzz=[&](float amp,float sec){for(int i=0;i<2;i++){XrHapticVibration v{XR_TYPE_HAPTIC_VIBRATION};v.duration=(XrDuration)(sec*1e9);v.frequency=XR_FREQUENCY_UNSPECIFIED;v.amplitude=amp;
      XrHapticActionInfo hi{XR_TYPE_HAPTIC_ACTION_INFO};hi.action=buzzA;hi.subactionPath=hp[i];xrApplyHapticFeedback(ses,&hi,(XrHapticBaseHeader*)&v);}};
     if(ev&9){audio.chime=true;buzz(.5f,.15f);}
     if(ev&2){audio.scare=true;buzz(1,1.6f);}
     if(ev&4){rig={-hl.x,0,25-hl.z};yaw=0;stickV=armV=V{};}
-    audio.beat=!casualMode&&focused&&game.state==Game::PLAY&&game.timer>8?std::max(0.f,1-game.dist/22):0.f;
-    if(inVoid)audio.beat=.35f;
+    audio.beat=!casualMode&&!alreadyInMall&&focused&&game.state==Game::PLAY&&game.timer>8?std::max(0.f,1-game.dist/22):0.f;
+    if(inVoid&&!alreadyInMall)audio.beat=.35f;
     XrActionStateGetInfo ci{XR_TYPE_ACTION_STATE_GET_INFO};ci.action=camA;XrActionStateBoolean cb{XR_TYPE_ACTION_STATE_BOOLEAN};
     if(XR_SUCCEEDED(xrGetActionStateBoolean(ses,&ci,&cb))&&cb.isActive&&cb.changedSinceLastSync&&cb.currentState){
      if(game.state==Game::TITLE&&!casualStarted)casualMode=!casualMode;
      else{camOn=!camOn;camPos=me+fwd*1.8f+V{0,-.15f,0};}}
     spd=len(stickV+armV);
+    if(slidePhase==SlidePhase::DONE){slideTime+=dt;if(slideTime>2)slidePhase=SlidePhase::IDLE;}
+    if(slidePhase==SlidePhase::IDLE&&!inVoid&&(casualMode?casualStarted:game.state==Game::PLAY)&&
+       hypotf(me.x-MallScene::slideX,me.z-MallScene::slideZ)<4.5f){
+     slidePhase=SlidePhase::RIDE;slideTime=0;fade=0;flash=0;
+     slideStart={MallScene::slideX,MallScene::slideY+.5f,MallScene::slideZ-1};
+     slideEnd={MallScene::slideX,MallScene::slideY-17.f,MallScene::slideZ-24.f};
+     stickV=armV=V{};
+    }
+    if(slidePhase==SlidePhase::RIDE){
+     slideTime+=dt;float k=std::min(1.f,slideTime/4.5f);k*=k;
+     V target=slideStart+(slideEnd-slideStart)*k;rig=target-up-rotY(hl,yaw);me=target;
+     if(slideTime>=4.5f){slidePhase=SlidePhase::SPIN;slideTime=0;spinSpeed=0;}
+    }else if(slidePhase==SlidePhase::SPIN){
+     slideTime+=dt;spinSpeed=std::min(14.f,spinSpeed+dt*28.f);yaw+=spinSpeed*dt;
+     V target=slideEnd+V{0,slideTime*2.5f,-slideTime*1.5f};
+     rig=target-up-rotY(hl,yaw);me=target;
+     if(slideTime>3.2f){slidePhase=SlidePhase::BLACKOUT;slideTime=0;yaw=0;fade=1;flash=0;}
+    }else if(slidePhase==SlidePhase::BLACKOUT){
+     fade=1;slideTime+=dt;
+     if(slideTime>1.6f){
+      yaw=3.1415927f;V target={0,1.65f,-50};rig=target-up-rotY(hl,yaw);
+      stickV=armV=V{};mallDepth=0;scareCooldown=7;scareFlash=0;
+      for(bool&shown:mallFigures)shown=false;
+      mallMusic.play(env,.12f);slidePhase=SlidePhase::MALL;slideTime=0;
+     }
+    }else if(slidePhase==SlidePhase::MALL){
+     rig.x=std::min(34.f,std::max(-34.f,rig.x));rig.z=std::min(56.f,std::max(-54.f,rig.z));
+     me=rig+up+rotY(hl,yaw);mallDepth=std::max(mallDepth,me.z+50.f);
+     mallDepth+=dt*(.8f+std::min(spd,8.f)*.18f);scareCooldown-=dt;scareFlash=std::max(0.f,scareFlash-dt*5.f);
+     float pulse=.88f+.12f*sinf(slideTime*.7f);mallMusic.setVolume(env,(.12f+.34f*std::min(1.f,mallDepth/50.f))*pulse);
+     for(int i=0;i<8;i++){
+      const float figureZ=-40.f+i*12.f;
+      if(!mallFigures[i]&&me.z>figureZ-6.f){
+       mallFigures[i]=true;flash=.7f;scareFlash=.32f;audio.scare=true;buzz(.8f,.7f);scareCooldown=5.f+(rand()%50)*.1f;
+      }
+     }
+     if(scareCooldown<=0&&mallDepth>12.f){
+      flash=.8f;scareFlash=.28f;audio.scare=true;buzz(.9f,.8f);scareCooldown=5.f+(rand()%60)*.1f;
+     }
+     if(me.z>52.f&&fabsf(me.x)<6.f){slidePhase=SlidePhase::ESCAPE;slideTime=0;flash=0;fade=0;}
+    }else if(slidePhase==SlidePhase::ESCAPE){
+     slideTime+=dt;scareFlash=0;
+     if(slideTime<1.4f)flash=std::min(1.f,slideTime/1.4f);
+     else{flash=0;fade=std::min(1.f,(slideTime-1.4f)/1.2f);}
+     mallMusic.setVolume(env,std::max(0.f,.35f*(1.f-slideTime/1.6f)));
+     if(slideTime>3.2f){
+      mallMusic.stop(env);yaw=0;V target={0,1.65f,25};rig=target-up;
+      stickV=armV=V{};slidePhase=SlidePhase::DONE;slideTime=0;fade=0;flash=1;mallDepth=0;
+     }
+    }
     // the mirror: step close, it shatters, your view zooms while your reflection pulls away, then the void
-    if(!casualMode){if(!inVoid){float md=hypotf(me.x+7,me.z-19);
+    if(!casualMode&&(slidePhase==SlidePhase::IDLE||slidePhase==SlidePhase::DONE)){if(!inVoid){float md=hypotf(me.x+7,me.z-19);
      if(seq<0&&md<2.2f&&me.z>19){seq=0;audio.smash=true;buzz(.8f,.5f);}
      if(seq>=0){seq+=dt;if(md>4.5f)seq=-1;else if(seq>3){inVoid=true;voidT=0;seq=-1;rig={-hl.x,0,600-hl.z};yaw=0;stickV=armV=V{};flash=1;}}
     }else{voidT+=dt;if(voidT>40||(me.z<593.3f&&fabsf(me.x)<1.2f)){inVoid=false;rig={-hl.x,0,23-hl.z};yaw=0;flash=1;stickV=armV=V{};}}
     }
    }
+   const bool inMall=slidePhase==SlidePhase::MALL||slidePhase==SlidePhase::ESCAPE;
    V base=playing?rig+up:up;float turn=playing?yaw:0;
    V head=base+rotY(hl,turn);
-   if(playing&&!casualMode){ill.update(head.x,head.z,dt,t);
+   if(playing&&!casualMode&&!inMall){ill.update(head.x,head.z,dt,t);
     audio.heat=focused?ill.heat:0;audio.glitch=focused?(seq>=0?1:ill.glitch):0;
     audio.pan=dot(right,norm(V{ill.X-head.x,0,ill.Z-head.z}));}
    else{audio.heat=0;audio.glitch=0;audio.beat=0;}
+   if(inMall)mallScene.updateLights(t,mallDepth);
    if(vs.viewStateFlags&XR_VIEW_STATE_ORIENTATION_VALID_BIT){drawn=true;
     hud=hud+(head+fwd*2-hud)*std::min(1.f,dt*4);
-    cube8D(lines,t*.8f,.25f);glBindBuffer(GL_ARRAY_BUFFER,lb);glBufferData(GL_ARRAY_BUFFER,lines.size()*4,lines.data(),GL_STREAM_DRAW);
-    int first=camOn&&(++frame&1)?-1:0;
+    if(!inMall){cube8D(lines,t*.8f,.25f);glBindBuffer(GL_ARRAY_BUFFER,lb);glBufferData(GL_ARRAY_BUFFER,lines.size()*4,lines.data(),GL_STREAM_DRAW);}
+    int first=camOn&&!inMall&&(++frame&1)?-1:0;
     for(int i=first;i<2;i++){bool rec=i<0;Eye&ey=eye[rec?0:i];uint32_t idx=0;
      if(!rec){CHECK(xrAcquireSwapchainImage(ey.sc,nullptr,&idx));XrSwapchainImageWaitInfo wi{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO};wi.timeout=XR_INFINITE_DURATION;CHECK(xrWaitSwapchainImage(ey.sc,&wi));}
      glBindFramebuffer(GL_FRAMEBUFFER,rec?camFbo:fbo);
      if(!rec){if(msaa)fbms(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,ey.img[idx].image,0,4);else glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,ey.img[idx].image,0);
      glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_STENCIL_ATTACHMENT,GL_RENDERBUFFER,ey.depth);}
      glViewport(0,0,rec?512:ey.w,rec?288:ey.h);glEnable(GL_DEPTH_TEST);
-     V sky=playing&&casualMode?V{.25f,.43f,.58f}:inVoid?V{.05f,.035f,.09f}:playing?V{.012f+.008f*game.bows,.003f,.014f}:V{.041f,.018f,.058f};
+     V sky=inMall?V{0,0,0}:playing&&casualMode?V{.25f,.43f,.58f}:inVoid?V{.05f,.035f,.09f}:playing?V{.012f+.008f*game.bows,.003f,.014f}:V{.041f,.018f,.058f};
      glClearColor(sky.x+flash-fade,sky.y+flash-fade,sky.z+flash-fade,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_STENCIL_BUFFER_BIT);
      V cam;M vp;
      if(rec){cam=camPos;V d=head+V{0,-.35f,0}-camPos;XrFovf cf{-.775f,.775f,.503f,-.503f};
       vp=proj(cf)*rot(0,-atan2f(d.y,hypotf(d.x,d.z)))*rot(1,-atan2f(-d.x,-d.z))*tr(-camPos.x,-camPos.y,-camPos.z);}
      else{XrVector3f ep=views[i].pose.position;cam=base+rotY({ep.x,ep.y,ep.z},turn);
-      float zm=seq>0?1+.7f*std::min(1.f,seq/2.5f):1;XrFovf f=views[i].fov;
-      for(float*a:{&f.angleLeft,&f.angleRight,&f.angleUp,&f.angleDown})*a=atanf(tanf(*a)/zm);
-      vp=proj(f)*view(views[i].pose.orientation,ep.x,ep.y,ep.z)*rot(1,-turn)*tr(-base.x,-base.y,-base.z);}
+      float zm=seq>0?1+.7f*std::min(1.f,seq/2.5f):1;XrFovf f=views[i].fov;float roll=0,pitch=0;
+      if(slidePhase==SlidePhase::SPIN){float zoom=1.f+std::min(1.2f,slideTime*.4f);roll=sinf(slideTime*9.f)*.55f;pitch=cosf(slideTime*7.f)*.35f;
+       for(float*a:{&f.angleLeft,&f.angleRight,&f.angleUp,&f.angleDown})*a=atanf(tanf(*a)*zoom);}
+      else for(float*a:{&f.angleLeft,&f.angleRight,&f.angleUp,&f.angleDown})*a=atanf(tanf(*a)/zm);
+      vp=proj(f)*rot(2,roll)*rot(0,pitch)*view(views[i].pose.orientation,ep.x,ep.y,ep.z)*rot(1,-turn)*tr(-base.x,-base.y,-base.z);}
      glUseProgram(prog);glUniformMatrix4fv(uvp,1,GL_FALSE,vp.m);glUniform3f(ueye,cam.x,cam.y,cam.z);glUniform3f(usky,sky.x,sky.y,sky.z);
-     float dk=playing&&!casualMode&&!inVoid&&!rec?1:0;glUniform1f(uf,playing&&!casualMode?(inVoid?.02f:.03f):0);glUniform1f(udark,dk);glUniform3f(ulook,look.x,look.y,look.z);glUniform1f(ufl,flash);glUniform1f(ufade,fade);
-     glUniform1f(uw,playing&&!casualMode?ill.warp:0);glUniform1f(ug,playing&&!casualMode?ill.glitch:0);glUniform1f(utm,ill.fxTime);
+     float dk=playing&&!casualMode&&!inVoid&&!inMall&&!rec?1:0;glUniform1f(uf,playing&&!casualMode&&!inMall?(inVoid?.02f:.03f):0);glUniform1f(udark,dk);glUniform3f(ulook,look.x,look.y,look.z);glUniform1f(ufl,std::max(flash,scareFlash));glUniform1f(ufade,fade);
+     glUniform1f(uw,playing&&!casualMode&&!inMall?ill.warp:0);glUniform1f(ug,playing&&!casualMode&&!inMall?ill.glitch:0);glUniform1f(utm,inMall?t:ill.fxTime);glUniform1f(udirt,inMall?std::min(.72f,mallDepth/55.f):0);
      M pre=ident();auto draw=[&](Mesh&m,const M&model,float lit,V tint,int tx=-1){if(!m.vao)return;glBindTexture(GL_TEXTURE_2D,tex[tx<0?m.tex:tx]);glBindVertexArray(m.vao);
       glUniformMatrix4fv(um,1,GL_FALSE,(pre*model).m);glUniform1f(ulit,lit);glUniform3f(utint,tint.x,tint.y,tint.z);glDrawArrays(GL_TRIANGLES,0,m.n);};
+     auto drawBatch=[&](const MallBatch&batch,const M&model){if(!batch.vao||!batch.vertices)return;glBindTexture(GL_TEXTURE_2D,flatTex);glBindVertexArray(batch.vao);
+      glUniformMatrix4fv(um,1,GL_FALSE,model.m);glUniform1f(ulit,0);glUniform3f(utint,1,1,1);glDrawArrays(GL_TRIANGLES,0,batch.vertices);};
      const V white={1,1,1};
+     if(!inMall)drawBatch(mallScene.slide,ident());
      float bodyYaw=atan2f(-fwd.x,-fwd.z);
      // your animated chimp: breathes, hops and leans as you move
      auto chimp=[&](V at,float a){float br=1+.03f*sinf(t*2.5f),bob=fabsf(sinf(t*8))*.06f*std::min(1.f,spd/3);
@@ -308,7 +380,7 @@ void android_main(android_app*app){
       int P=nt-10;bool hunting=game.state==Game::PLAY&&!inVoid;
       auto face=[&](V at){return atan2f(cam.x-at.x,cam.z-at.z);};
       V her={game.x,-.05f,game.z};
-     for(auto&m:ms){
+     if(!inMall)for(auto&m:ms){
       if(m.group==5||m.group>=8||isIntro(m.group)==playing)continue;
       if(m.group==2){float k=std::min(1.f,std::max(0.f,(prg-m.p[9])/.65f));k=k*k*(3-2*k);float q=1-k;
        draw(m,tr(m.p[3]+(m.p[0]-m.p[3])*k,m.p[4]+(m.p[1]-m.p[4])*k+sinf(t*3+m.p[9]*20)*.04f*q,m.p[5]+(m.p[2]-m.p[5])*k)*rot(0,m.p[6]*q)*rot(1,m.p[7]*q)*rot(2,m.p[8]*q),0,white);}
@@ -316,7 +388,7 @@ void android_main(android_app*app){
       else if(m.group==6)draw(m,tr(0,sinf(t*.2f)*.4f,0),0,white);
       else draw(m,ident(),playing?1:0,white);
      }
-     if(playing){
+     if(playing&&!inMall){
       auto photo=[&](float x,float z,float h){draw(*by[9],tr(x,-.2f,z)*rot(1,atan2f(cam.x-x,cam.z-z))*scl(h*.75f,h,1),0,white);};
       for(auto&tree:trees){
        if(hypotf(tree.x-cam.x,tree.y-cam.z)>100)continue;
@@ -373,7 +445,7 @@ void android_main(android_app*app){
       if(ill.glitch>.02f)for(int b=0;b<40;b++){float a=b*2.399f,r=1.5f+(b%7)*.7f,y=fmodf(ill.fxTime*(.5f+(b%5)*.2f)+b*.37f,5),k=ill.glitch*(2+b%4);
        draw(*by[5],tr(ill.X+cosf(a)*r,y,ill.Z+sinf(a)*r)*scl(k,k,k),1,{.4f,1.5f,2});}
      }
-     if(playing){
+     if(playing&&!inMall){
       // things that glow: her eyes, the bows, then text and the jump scare on top
       glUniform1f(uf,0);
       auto eyes=[&](V at,float a){for(float ex:{-.027f,.3f}){V e=at+rotY({ex,2.25f,.04f},a);draw(*by[5],tr(e.x,e.y,e.z)*scl(.7f,.9f,.3f),0,{4,0,0});}};
@@ -389,6 +461,20 @@ void android_main(android_app*app){
       if(game.state==Game::DEAD&&game.timer>2.5f)text(8,-.3f,1.7f);
       if(game.state==Game::WIN)text(9,-.3f,1.7f);
      }
+     if(inMall){
+      glUniform1f(udark,0);glUniform1f(uf,0);
+      drawBatch(mallScene.mall,ident());drawBatch(mallScene.bulbs,ident());
+      for(int n=0;n<8;n++)if(mallFigures[n]){
+       const float x=(n%2==0?-1.f:1.f)*(12.f+(n%3)*4.f),z=-40.f+n*12.f-std::min(2.5f,mallDepth*.025f);
+       V at={x,0,z};drawBatch(mallScene.figure,tr(at.x,at.y,at.z)*rot(1,atan2f(cam.x-at.x,cam.z-at.z)));
+      }
+      if(scareFlash>0){
+       V at=head+fwd*1.2f+V{0,-1.25f,0};
+       glDisable(GL_DEPTH_TEST);
+       drawBatch(mallScene.figure,tr(at.x,at.y,at.z)*rot(1,atan2f(cam.x-at.x,cam.z-at.z))*scl(1.5f,1.25f,1.5f));
+       glEnable(GL_DEPTH_TEST);
+      }
+     }
      if(!rec){CHECK(xrReleaseSwapchainImage(ey.sc,nullptr));
      pv[i].pose=views[i].pose;pv[i].fov=views[i].fov;pv[i].subImage.swapchain=ey.sc;pv[i].subImage.imageRect.extent={ey.w,ey.h};}
     }
@@ -399,6 +485,6 @@ void android_main(android_app*app){
   XrFrameEndInfo fe{XR_TYPE_FRAME_END_INFO};fe.displayTime=fs.predictedDisplayTime;fe.environmentBlendMode=XR_ENVIRONMENT_BLEND_MODE_OPAQUE;fe.layerCount=drawn?1:0;fe.layers=layers;
   CHECK(xrEndFrame(ses,&fe));
  }
- audio.stop();AAsset_close(asset);xrDestroySession(ses);xrDestroyInstance(inst);eglDestroyContext(dpy,ctx);eglDestroySurface(dpy,surf);
+ mallMusic.release(env);audio.stop();AAsset_close(asset);xrDestroySession(ses);xrDestroyInstance(inst);eglDestroyContext(dpy,ctx);eglDestroySurface(dpy,surf);
  running=quit=false;app->activity->vm->DetachCurrentThread();
 }
