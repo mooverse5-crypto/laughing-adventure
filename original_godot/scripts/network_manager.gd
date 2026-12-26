@@ -3,7 +3,7 @@ extends Node
 ## a hosted relay/dedicated server and deployment configuration.
 const AVATAR_SCENE = preload("res://assets/pink_baby_chimp.glb")
 const PORT := 2456
-const MAX_PLAYERS := 8
+const MAX_PLAYERS := 4 # Remote clients; including the host, room capacity is five.
 var peer: ENetMultiplayerPeer
 var remote_players: Dictionary = {}
 

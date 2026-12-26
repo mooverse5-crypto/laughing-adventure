@@ -151,7 +151,7 @@ class Handler(BaseHTTPRequestHandler):
                 "name": name,
                 "host": host,
                 "players": 1,
-                "max": 8,
+                "max": 5,
                 "created": time.time(),
                 "updated": time.time(),
             }

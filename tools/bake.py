@@ -72,8 +72,8 @@ ImageDraw.floodfill(ink,(2,2),128); d.putalpha(ink.point(lambda v:0 if v==128 el
 tex.append((768,1024,d.resize((768,1024),Image.LANCZOS).tobytes()))
 font='/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
 W,R=(235,225,230,255),(225,10,30,255)
-panels=[("DON'T STARE AT HER\ntake her 5 bows, then reach the door\nJUMP SCARES + LOUD SOUNDS\nA or X: pink camera. Trigger: begin",W,46)]
-panels+=[(f"BOWS {i} / 5",W,120) for i in range(5)]+[("SHE WANTS OUT TOO\nGET TO THE DOOR",R,78),("DON'T STARE",R,130),
+panels=[("CASUAL MODE\nNO MONSTER OR SCARES\nA OR X: STORY MODE\nTRIGGER: BEGIN",W,46)]
+panels+=[(f"BOWS {i} / 5",W,120) for i in range(5)]+[("HUNT MODE\nA OR X: CASUAL MODE\nTRIGGER: BEGIN",W,46),("DON'T STARE",R,130),
  ("SORRY FOR LOOKING\nAT YOUR EYES\n"*2,R,62),("YOU ESCAPED\n...did you look back?",W,80)]
 for text,col,size in panels:
     im=Image.new('RGBA',(1024,384)); ImageDraw.Draw(im).multiline_text((512,192),text.strip(),font=ImageFont.truetype(font,size),fill=col,anchor='mm',align='center',stroke_width=4,stroke_fill='black')

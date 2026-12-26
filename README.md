@@ -1,6 +1,8 @@
 # Kawaii Manor 2.0
 
-**The hunt:** pull a trigger, take her 5 red bows, reach the door. She moves when you look away. Stare 3 seconds and she charges.
+**Casual mode:** explore the manor without the monster, jump scares, or horror effects. Press **A** or **X** at the title to switch to Story mode; press a trigger to start.
+
+**Story mode:** take her 5 red bows and reach the door. She moves when you look away. Stare 3 seconds and she charges.
 
 Build: push to GitHub (Actions > Build APK), or `gradle assembleDebug`.
 The APK is built from `app/`. `original_godot/` is the separate Godot prototype.
@@ -14,6 +16,8 @@ The APK is built from `app/`. `original_godot/` is the separate Godot prototype.
 - Left stick: walk (backup). Hold left trigger: sprint.
 - Right stick: 45° turn.
 - Hold grip and pull (or reach low): classic arm-pull also still active.
+
+The native Android APK is a local single-player build. The separate Godot prototype contains the LAN ENet multiplayer code; it is not wired into the native APK or an internet matchmaking service.
 
 ## Local host + website lobby
 ```bash

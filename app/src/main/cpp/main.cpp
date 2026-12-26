@@ -163,6 +163,7 @@ void android_main(android_app*app){
 
  bool playing=false,handOk[2]={},had[2]={},focused=false,turned=false,fading=false;
  float t=0,prg=0,flash=0,fade=0,yaw=0;V rig={0,0,25},stickV={},armV={},prev[2]={},hand[2]={};XrTime last=0;
+ bool casualMode=true,casualStarted=false;
  Illusion ill;Game game;V hud={0,1.6f,23};
  bool inVoid=false,camOn=false;float seq=-1,voidT=0,spd=0;V camPos={};std::vector<float> lines;int frame=0;
  GLuint lv,lb,camTex,camFbo,camDepth;glGenVertexArrays(1,&lv);glGenBuffers(1,&lb);glBindVertexArray(lv);glBindBuffer(GL_ARRAY_BUFFER,lb);
@@ -239,35 +240,42 @@ void android_main(android_app*app){
     V off=rotY(hl,yaw);
     auto solid=[&](float x,float z){float dx=rig.x+off.x-x,dz=rig.z+off.z-z,d=hypotf(dx,dz);if(d<.8f&&d>.001f){rig.x+=dx*(.8f-d)/d;rig.z+=dz*(.8f-d)/d;}};
     for(auto&tree:trees)solid(tree.x,tree.y);
-    solid(ill.X,ill.Z);
+    if(!casualMode)solid(ill.X,ill.Z);
     rig.x=std::min(110.f,std::max(-110.f,rig.x));if(rig.z<300)rig.z=std::min(110.f,std::max(-110.f,rig.z));
     // the door is now a shortcut near the hidden tree (it no longer closes the game)
-    if(!fading&&game.bows<5&&hypotf(rig.x+off.x-6,rig.z+off.z-17)<1.1f)fading=true;
+    if(!casualMode&&!fading&&game.bows<5&&hypotf(rig.x+off.x-6,rig.z+off.z-17)<1.1f)fading=true;
     if(fading){fade+=dt*2;if(fade>=1){fade=1;fading=false;yaw=0;rig={ill.X-hl.x,0,ill.Z+22-hl.z};stickV=armV=V{};}}
     else fade=std::max(0.f,fade-dt*1.5f);
     V me=rig+up+rotY(hl,yaw);
-    int ev=inVoid?0:game.update(me.x,me.y,me.z,look.x,look.y,look.z,trig[0]>.7f||trig[1]>.7f,hypotf(me.x-6,me.z-17)<1.5f,dt);
+    bool triggerPressed=trig[0]>.7f||trig[1]>.7f;
+    int ev=0;
+    if(casualMode){if(!casualStarted&&triggerPressed)casualStarted=true;}
+    else if(!inVoid)ev=game.update(me.x,me.y,me.z,look.x,look.y,look.z,triggerPressed,hypotf(me.x-6,me.z-17)<1.5f,dt);
     auto buzz=[&](float amp,float sec){for(int i=0;i<2;i++){XrHapticVibration v{XR_TYPE_HAPTIC_VIBRATION};v.duration=(XrDuration)(sec*1e9);v.frequency=XR_FREQUENCY_UNSPECIFIED;v.amplitude=amp;
      XrHapticActionInfo hi{XR_TYPE_HAPTIC_ACTION_INFO};hi.action=buzzA;hi.subactionPath=hp[i];xrApplyHapticFeedback(ses,&hi,(XrHapticBaseHeader*)&v);}};
     if(ev&9){audio.chime=true;buzz(.5f,.15f);}
     if(ev&2){audio.scare=true;buzz(1,1.6f);}
     if(ev&4){rig={-hl.x,0,25-hl.z};yaw=0;stickV=armV=V{};}
-    audio.beat=focused&&game.state==Game::PLAY&&game.timer>8?std::max(0.f,1-game.dist/22):0.f;
+    audio.beat=!casualMode&&focused&&game.state==Game::PLAY&&game.timer>8?std::max(0.f,1-game.dist/22):0.f;
     if(inVoid)audio.beat=.35f;
     XrActionStateGetInfo ci{XR_TYPE_ACTION_STATE_GET_INFO};ci.action=camA;XrActionStateBoolean cb{XR_TYPE_ACTION_STATE_BOOLEAN};
-    if(XR_SUCCEEDED(xrGetActionStateBoolean(ses,&ci,&cb))&&cb.isActive&&cb.changedSinceLastSync&&cb.currentState){camOn=!camOn;camPos=me+fwd*1.8f+V{0,-.15f,0};}
+    if(XR_SUCCEEDED(xrGetActionStateBoolean(ses,&ci,&cb))&&cb.isActive&&cb.changedSinceLastSync&&cb.currentState){
+     if(game.state==Game::TITLE&&!casualStarted)casualMode=!casualMode;
+     else{camOn=!camOn;camPos=me+fwd*1.8f+V{0,-.15f,0};}}
     spd=len(stickV+armV);
     // the mirror: step close, it shatters, your view zooms while your reflection pulls away, then the void
-    if(!inVoid){float md=hypotf(me.x+7,me.z-19);
+    if(!casualMode){if(!inVoid){float md=hypotf(me.x+7,me.z-19);
      if(seq<0&&md<2.2f&&me.z>19){seq=0;audio.smash=true;buzz(.8f,.5f);}
      if(seq>=0){seq+=dt;if(md>4.5f)seq=-1;else if(seq>3){inVoid=true;voidT=0;seq=-1;rig={-hl.x,0,600-hl.z};yaw=0;stickV=armV=V{};flash=1;}}
     }else{voidT+=dt;if(voidT>40||(me.z<593.3f&&fabsf(me.x)<1.2f)){inVoid=false;rig={-hl.x,0,23-hl.z};yaw=0;flash=1;stickV=armV=V{};}}
+    }
    }
    V base=playing?rig+up:up;float turn=playing?yaw:0;
    V head=base+rotY(hl,turn);
-   if(playing){ill.update(head.x,head.z,dt,t);
+   if(playing&&!casualMode){ill.update(head.x,head.z,dt,t);
     audio.heat=focused?ill.heat:0;audio.glitch=focused?(seq>=0?1:ill.glitch):0;
     audio.pan=dot(right,norm(V{ill.X-head.x,0,ill.Z-head.z}));}
+   else{audio.heat=0;audio.glitch=0;audio.beat=0;}
    if(vs.viewStateFlags&XR_VIEW_STATE_ORIENTATION_VALID_BIT){drawn=true;
     hud=hud+(head+fwd*2-hud)*std::min(1.f,dt*4);
     cube8D(lines,t*.8f,.25f);glBindBuffer(GL_ARRAY_BUFFER,lb);glBufferData(GL_ARRAY_BUFFER,lines.size()*4,lines.data(),GL_STREAM_DRAW);
@@ -278,7 +286,7 @@ void android_main(android_app*app){
      if(!rec){if(msaa)fbms(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,ey.img[idx].image,0,4);else glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,ey.img[idx].image,0);
      glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_STENCIL_ATTACHMENT,GL_RENDERBUFFER,ey.depth);}
      glViewport(0,0,rec?512:ey.w,rec?288:ey.h);glEnable(GL_DEPTH_TEST);
-     V sky=inVoid?V{.05f,.035f,.09f}:playing?V{.012f+.008f*game.bows,.003f,.014f}:V{.041f,.018f,.058f};
+     V sky=playing&&casualMode?V{.25f,.43f,.58f}:inVoid?V{.05f,.035f,.09f}:playing?V{.012f+.008f*game.bows,.003f,.014f}:V{.041f,.018f,.058f};
      glClearColor(sky.x+flash-fade,sky.y+flash-fade,sky.z+flash-fade,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_STENCIL_BUFFER_BIT);
      V cam;M vp;
      if(rec){cam=camPos;V d=head+V{0,-.35f,0}-camPos;XrFovf cf{-.775f,.775f,.503f,-.503f};
@@ -288,8 +296,8 @@ void android_main(android_app*app){
       for(float*a:{&f.angleLeft,&f.angleRight,&f.angleUp,&f.angleDown})*a=atanf(tanf(*a)/zm);
       vp=proj(f)*view(views[i].pose.orientation,ep.x,ep.y,ep.z)*rot(1,-turn)*tr(-base.x,-base.y,-base.z);}
      glUseProgram(prog);glUniformMatrix4fv(uvp,1,GL_FALSE,vp.m);glUniform3f(ueye,cam.x,cam.y,cam.z);glUniform3f(usky,sky.x,sky.y,sky.z);
-     float dk=playing&&!inVoid&&!rec?1:0;glUniform1f(uf,playing?(inVoid?.02f:.03f):0);glUniform1f(udark,dk);glUniform3f(ulook,look.x,look.y,look.z);glUniform1f(ufl,flash);glUniform1f(ufade,fade);
-     glUniform1f(uw,playing?ill.warp:0);glUniform1f(ug,playing?ill.glitch:0);glUniform1f(utm,ill.fxTime);
+     float dk=playing&&!casualMode&&!inVoid&&!rec?1:0;glUniform1f(uf,playing&&!casualMode?(inVoid?.02f:.03f):0);glUniform1f(udark,dk);glUniform3f(ulook,look.x,look.y,look.z);glUniform1f(ufl,flash);glUniform1f(ufade,fade);
+     glUniform1f(uw,playing&&!casualMode?ill.warp:0);glUniform1f(ug,playing&&!casualMode?ill.glitch:0);glUniform1f(utm,ill.fxTime);
      M pre=ident();auto draw=[&](Mesh&m,const M&model,float lit,V tint,int tx=-1){if(!m.vao)return;glBindTexture(GL_TEXTURE_2D,tex[tx<0?m.tex:tx]);glBindVertexArray(m.vao);
       glUniformMatrix4fv(um,1,GL_FALSE,(pre*model).m);glUniform1f(ulit,lit);glUniform3f(utint,tint.x,tint.y,tint.z);glDrawArrays(GL_TRIANGLES,0,m.n);};
      const V white={1,1,1};
@@ -312,10 +320,10 @@ void android_main(android_app*app){
       auto photo=[&](float x,float z,float h){draw(*by[9],tr(x,-.2f,z)*rot(1,atan2f(cam.x-x,cam.z-z))*scl(h*.75f,h,1),0,white);};
       for(auto&tree:trees){
        if(hypotf(tree.x-cam.x,tree.y-cam.z)>100)continue;
-       if(ill.reveal>.01f&&hypotf(tree.x-ill.X,tree.y-ill.Z)<22)photo(tree.x,tree.y,5.5f*tree.z*ill.reveal);
+       if(!casualMode&&ill.reveal>.01f&&hypotf(tree.x-ill.X,tree.y-ill.Z)<22)photo(tree.x,tree.y,5.5f*tree.z*ill.reveal);
        else draw(*by[8],tr(tree.x,-.2f,tree.y)*rot(1,tree.x)*scl(tree.z,tree.z,tree.z),1,white);}
-      if(ill.reveal>.01f)photo(ill.X,ill.Z,4.5f*ill.reveal);
-      else{float k=1+.35f*sinf(t*2);draw(*by[8],tr(ill.X,-.2f,ill.Z)*scl(1.5f,1.5f,1.5f),1,{1+k,.8f,1+k});}
+       if(!casualMode&&ill.reveal>.01f)photo(ill.X,ill.Z,4.5f*ill.reveal);
+       else if(!casualMode){float k=1+.35f*sinf(t*2);draw(*by[8],tr(ill.X,-.2f,ill.Z)*scl(1.5f,1.5f,1.5f),1,{1+k,.8f,1+k});}
       draw(*by[10],tr(6,0,17),1,white);
       // rigged arms (two-bone IK) and a body that sits behind your view
       auto body=[&]{for(int h=0;h<2;h++){if(!handOk[h])continue;
@@ -333,7 +341,7 @@ void android_main(android_app*app){
       auto frameAt=[&](float x,float z){V a={x-1.25f,0,z},b={x-1.25f,3.25f,z},c={x+1.25f,3.25f,z},d={x+1.25f,0,z};
        draw(*by[11],seg(a,b,.07f),0,white);draw(*by[11],seg(b,c,.07f),0,white);draw(*by[11],seg(c,d,.07f),0,white);};
       float md=hypotf(head.x+7,head.z-19);
-      if(!inVoid&&md<30){
+      if(!casualMode&&!inVoid&&md<30){
        M glass=tr(-7,0,19)*scl(2.4f,3.2f,1);V silver={.07f,.08f,.13f};
        if(cam.z>19){ // stencil window: a reflected you, and her standing behind you
         glEnable(GL_STENCIL_TEST);glStencilFunc(GL_ALWAYS,1,255);glStencilOp(GL_KEEP,GL_KEEP,GL_REPLACE);draw(*by[9],glass,0,silver,0);
@@ -351,7 +359,7 @@ void android_main(android_app*app){
         draw(*by[16],tr(-7+x*(1+seq*.6f),y+(y-1.7f)*seq*.6f-seq*seq*.2f,19.05f+seq*(.2f+.12f*(k%4)))*rot(0,seq*(1+k%3))*rot(1,seq*(k%5)),0,white);}
        if(md<8)cube(tr(-7,1.7f,18.2f));
       }
-      if(inVoid){glUniform1f(udark,0);V o={0,0,600},off={head.x,0,head.z-600};
+      if(!casualMode&&inVoid){glUniform1f(udark,0);V o={0,0,600},off={head.x,0,head.z-600};
        for(int k=0;k<10;k++){float a=k*.6283f+.31f,r=k&1?4.f:6.5f;V w=o+V{cosf(a)*r,0,sinf(a)*r}+rotY(off,a*2);chimp({w.x,head.y+.17f,w.z},atan2f(w.x-o.x,w.z-o.z));}
        for(int k=0;k<60;k++){float a=k*2.4f+t*.1f,r=3+k%9;draw(*by[16],tr(cosf(a)*r,.3f+(k%11)*.55f,600+sinf(a)*r)*rot(0,t+k)*rot(1,t*.7f+k),0,white);}
        cube(tr(0,3,600)*scl(3,3,3));draw(*by[9],tr(0,0,593)*scl(2.4f,3.2f,1),0,white,0);frameAt(0,593);}
@@ -376,7 +384,7 @@ void android_main(android_app*app){
        V at=head+fwd*.8f-right*.137f+V{(rand()%61-30)*.001f,-2.25f+(rand()%61-30)*.001f,0};float a=atan2f(-fwd.x,-fwd.z);
        draw(*by[9],tr(at.x,at.y,at.z)*rot(1,a)*scl(2.25f,3,1),0,white,P-1);eyes(at,a);}
       auto text=[&](int id,float y,float w){if(rec)return;V at={hud.x,hud.y+y,hud.z};draw(*by[9],tr(at.x,at.y,at.z)*rot(1,face(at))*scl(w,w*.375f,1),0,white,P+id);};
-      if(game.state==Game::TITLE)text(0,-.35f,1.7f);
+      if(casualMode?!casualStarted:game.state==Game::TITLE)text(casualMode?0:6,-.35f,1.7f);
       if(hunting){text(1+game.bows,-.75f,.8f);if(game.stare>1)text(7,.15f,1.2f);}
       if(game.state==Game::DEAD&&game.timer>2.5f)text(8,-.3f,1.7f);
       if(game.state==Game::WIN)text(9,-.3f,1.7f);
