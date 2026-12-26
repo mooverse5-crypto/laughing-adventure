@@ -304,7 +304,7 @@ void android_main(android_app*app){
       mallMusic.play(env,.12f);slidePhase=SlidePhase::MALL;slideTime=0;
      }
     }else if(slidePhase==SlidePhase::MALL){
-     rig.x=std::min(34.f,std::max(-34.f,rig.x));rig.z=std::min(56.f,std::max(-54.f,rig.z));
+     rig.x=std::min(34.f,std::max(-34.f,rig.x));rig.z=std::min(60.f,std::max(-54.f,rig.z));
      me=rig+up+rotY(hl,yaw);mallDepth=std::max(mallDepth,me.z+50.f);
      mallDepth+=dt*(.8f+std::min(spd,8.f)*.18f);scareCooldown-=dt;scareFlash=std::max(0.f,scareFlash-dt*5.f);
      float pulse=.88f+.12f*sinf(slideTime*.7f);mallMusic.setVolume(env,(.12f+.34f*std::min(1.f,mallDepth/50.f))*pulse);
@@ -317,7 +317,7 @@ void android_main(android_app*app){
      if(scareCooldown<=0&&mallDepth>12.f){
       flash=.8f;scareFlash=.28f;audio.scare=true;buzz(.9f,.8f);scareCooldown=5.f+(rand()%60)*.1f;
      }
-     if(me.z>52.f&&fabsf(me.x)<6.f){slidePhase=SlidePhase::ESCAPE;slideTime=0;flash=0;fade=0;}
+     if(me.z>56.f&&fabsf(me.x)<6.f){slidePhase=SlidePhase::ESCAPE;slideTime=0;flash=0;fade=0;}
     }else if(slidePhase==SlidePhase::ESCAPE){
      slideTime+=dt;scareFlash=0;
      if(slideTime<1.4f)flash=std::min(1.f,slideTime/1.4f);
