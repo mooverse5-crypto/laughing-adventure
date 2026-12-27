@@ -196,7 +196,7 @@ void android_main(android_app*app){
  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
  glGenRenderbuffers(1,&camDepth);glBindRenderbuffer(GL_RENDERBUFFER,camDepth);glRenderbufferStorage(GL_RENDERBUFFER,GL_DEPTH24_STENCIL8,512,288);
  glGenFramebuffers(1,&camFbo);glBindFramebuffer(GL_FRAMEBUFFER,camFbo);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,camTex,0);glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_STENCIL_ATTACHMENT,GL_RENDERBUFFER,camDepth);
- tex.push_back(camTex);static Audio audio;audio.music=settings.music;audio.start();
+ int camTextureIndex=(int)tex.size();tex.push_back(camTex);static Audio audio;audio.music=settings.music;audio.start();
  Egg egg;V eh[2]={},ehl={};V boom={};float boomT=9;int posterTex=(int)tex.size();
  {AAsset*a=AAssetManager_open(app->activity->assetManager,"poster.z",AASSET_MODE_BUFFER);if(!a)abort();
   std::vector<unsigned char> px(1024*1536*4);uLongf n=px.size();
@@ -511,7 +511,7 @@ void android_main(android_app*app){
        cube(tr(0,3,600)*scl(3,3,3));draw(*by[9],tr(0,0,593)*scl(2.4f,3.2f,1),0,white,0);frameAt(0,593);}
       if(camOn&&!rec){float a=atan2f(head.x-camPos.x,head.z-camPos.z);M at=tr(camPos.x,camPos.y,camPos.z)*rot(1,a);
        glUniform1f(udark,0);draw(*by[15],at,1,white);
-       draw(*by[9],at*tr(0,.61f,0)*scl(.8f,-.45f,1),0,white,nt); // live screen (flipped upright)
+       draw(*by[9],at*tr(0,.61f,0)*scl(.8f,-.45f,1),0,white,camTextureIndex); // live screen (flipped upright)
        if(fmodf(t,1.2f)<.7f){V d=camPos+rotY({.12f,.075f,.1f},a);draw(*by[5],tr(d.x,d.y,d.z)*scl(.4f,.4f,.4f),0,{4,0,0});}}
       glUniform1f(udark,0);
       if(ill.warp>.02f)Illusion::penteract(ill.fxTime,[&](const float*a,const float*b){V c={ill.X,4.5f,ill.Z};
