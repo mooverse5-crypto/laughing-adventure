@@ -4,6 +4,7 @@
 
 Press **B** on the right controller or **Y** on the left to open Settings. Use the left stick to select Casual Mode or Piano Music, and squeeze either trigger to toggle. Casual Mode keeps the manor, bows, shop, and cute-gore details but stops the hunter from chasing or catching you. Settings are saved on the headset.
 Regenerate the bundled menu panels with `python3 tools/make_settings.py`.
+The loading screen assembles a 79-by-79 pixel-art manor preview in 79 animated tiles; regenerate it with `python3 tools/make_loading.py`.
 
 Build: push to GitHub (Actions > Build APK), or `gradle assembleDebug`.
 The APK is built from `app/`. `original_godot/` is the separate Godot prototype.

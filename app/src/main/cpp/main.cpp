@@ -65,11 +65,13 @@ void main(){vec3 C=vec3(-40,0,-35),w=(m*vec4(p,1.)).xyz,r=w-C;
   r.x+=g*.9*step(.75,fract(sin(floor(w.y*3.)+floor(tm*9.))*437.5))*sin(tm*31.);w=C+r;}
  uv=t;col=c;wp=w;gl_Position=vp*vec4(w,1.);})";
 static const char*FS=R"(#version 300 es
-precision highp float;uniform sampler2D s;uniform vec3 eye,tint,sky;uniform float fog,flash,fade,lit,warp,gl,tm,dark,mt;uniform vec3 look;
+precision highp float;uniform sampler2D s;uniform vec3 eye,tint,sky;uniform float fog,flash,fade,lit,warp,gl,tm,dark,mt,assembly;uniform vec3 look;
 in vec2 uv;in vec3 col,wp;out vec4 o;
 float h(vec2 p){return fract(sin(dot(p,vec2(12.99,78.23)))*43758.5);}
 float nz(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
-void main(){vec4 t=texture(s,uv);if(t.a<.5)discard;vec3 c=t.rgb*col*tint;
+void main(){vec4 t=texture(s,uv);if(t.a<.5)discard;
+ if(assembly>=0.){vec2 cell=floor(uv*9.);float id=mod(cell.y*9.+cell.x,79.);if(mod(id*37.,79.)>=assembly*79.)discard;}
+ vec3 c=t.rgb*col*tint;
  if(lit>0.){vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));c*=.55+1.1*max(dot(n,normalize(vec3(.4,.8,.3))),0.);
   if(n.y>.9&&wp.y<.05){c*=.4+.8*nz(wp.xz*1.7)+.6*nz(wp.xz*.23);c=c*vec3(1.9,.8,1.5)+vec3(.035,.004,.022);
    c=mix(c,vec3(.17,0,.015),smoothstep(.7,.73,.7*nz(wp.xz*.6)+.3*nz(wp.xz*2.6)));}
@@ -153,7 +155,7 @@ void android_main(android_app*app){
  for(int i=0;i<2;i++){GLuint s=glCreateShader(i?GL_FRAGMENT_SHADER:GL_VERTEX_SHADER);glShaderSource(s,1,i?&FS:&VS,nullptr);glCompileShader(s);GLint ok;glGetShaderiv(s,GL_COMPILE_STATUS,&ok);if(!ok){char log[1024];glGetShaderInfoLog(s,1024,nullptr,log);__android_log_print(ANDROID_LOG_ERROR,"manor","shader: %s",log);abort();}glAttachShader(prog,s);}
  glLinkProgram(prog);
  auto U=[&](const char*n){return glGetUniformLocation(prog,n);};
- GLint uvp=U("vp"),um=U("m"),ueye=U("eye"),utint=U("tint"),usky=U("sky"),uf=U("fog"),ufl=U("flash"),ufade=U("fade"),ulit=U("lit"),uw=U("warp"),ug=U("gl"),utm=U("tm"),udark=U("dark"),ulook=U("look"),umt=U("mt");
+ GLint uvp=U("vp"),um=U("m"),ueye=U("eye"),utint=U("tint"),usky=U("sky"),uf=U("fog"),ufl=U("flash"),ufade=U("fade"),ulit=U("lit"),uw=U("warp"),ug=U("gl"),utm=U("tm"),udark=U("dark"),ulook=U("look"),umt=U("mt"),uassembly=U("assembly");
 
  // assets
  AAsset*asset=AAssetManager_open(app->activity->assetManager,"scene.z",AASSET_MODE_BUFFER);if(!asset)abort();
@@ -185,6 +187,8 @@ void android_main(android_app*app){
   const int size[3]={3,2,3},off[3]={0,12,20};for(int a=0;a<3;a++){glEnableVertexAttribArray(a);glVertexAttribPointer(a,size[a],GL_FLOAT,GL_FALSE,32,(void*)(intptr_t)off[a]);}uploaded++;};
  auto isIntro=[](int g){return g==0||g==2||g==3;};
  for(auto&m:ms)if(isIntro(m.group)||m.group==5)upload(m);
+ if(by[9]&&!by[9]->vao)upload(*by[9]);
+ if(by[11]&&!by[11]->vao)upload(*by[11]);
 
  bool playing=false,handOk[2]={},had[2]={},focused=false,turned=false,fading=false;
  float t=0,prg=0,flash=0,fade=0,yaw=0;V rig={0,0,25},stickV={},armV={},prev[2]={},hand[2]={};XrTime last=0;
@@ -211,6 +215,16 @@ void android_main(android_app*app){
   for(size_t o=0;o<sz;){int w,h;memcpy(&w,&b[o],4);memcpy(&h,&b[o+4],4);o+=8;GLuint id;glGenTextures(1,&id);glBindTexture(GL_TEXTURE_2D,id);
    glTexImage2D(GL_TEXTURE_2D,0,GL_SRGB8_ALPHA8,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,&b[o]);glGenerateMipmap(GL_TEXTURE_2D);
    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);tex.push_back(id);o+=(size_t)w*h*4;}}
+ int loadingTex=(int)tex.size();
+ {AAsset*a=AAssetManager_open(app->activity->assetManager,"loading.z",AASSET_MODE_BUFFER);if(!a)abort();
+  const unsigned char*d=(const unsigned char*)AAsset_getBuffer(a);uint32_t rawSize;memcpy(&rawSize,d,4);
+  std::vector<unsigned char>raw(rawSize);uLongf n=rawSize;
+  if(uncompress(raw.data(),&n,d+4,AAsset_getLength(a)-4)!=Z_OK||n!=rawSize||rawSize<8){AAsset_close(a);abort();}
+  AAsset_close(a);int w,h;memcpy(&w,raw.data(),4);memcpy(&h,raw.data()+4,4);
+  if(w!=79||h!=79||rawSize!=8u+(size_t)w*h*4)abort();
+  GLuint id;glGenTextures(1,&id);glBindTexture(GL_TEXTURE_2D,id);glTexImage2D(GL_TEXTURE_2D,0,GL_SRGB8_ALPHA8,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,raw.data()+8);
+  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);tex.push_back(id);}
  while(!app->destroyRequested){
   int ev;android_poll_source*src;
   while(ALooper_pollOnce(running?0:50,nullptr,&ev,(void**)&src)>=0){if(src)src->process(app,src);if(app->destroyRequested)break;}
@@ -366,7 +380,7 @@ void android_main(android_app*app){
       float zm=seq>0?1+.7f*std::min(1.f,seq/2.5f):1;XrFovf f=views[i].fov;
       for(float*a:{&f.angleLeft,&f.angleRight,&f.angleUp,&f.angleDown})*a=atanf(tanf(*a)/zm);
       vp=proj(f)*view(views[i].pose.orientation,ep.x,ep.y,ep.z)*rot(1,-turn)*tr(-base.x,-base.y,-base.z);}
-     glUseProgram(prog);glUniformMatrix4fv(uvp,1,GL_FALSE,vp.m);glUniform3f(ueye,cam.x,cam.y,cam.z);glUniform3f(usky,sky.x,sky.y,sky.z);
+     glUseProgram(prog);glUniformMatrix4fv(uvp,1,GL_FALSE,vp.m);glUniform3f(ueye,cam.x,cam.y,cam.z);glUniform3f(usky,sky.x,sky.y,sky.z);glUniform1f(uassembly,-1.f);
      float dk=playing&&!inVoid&&!egg.in&&!rec?1:0;glUniform1f(uf,playing?(inVoid||egg.in?.02f:.03f):0);glUniform1f(udark,dk);glUniform3f(ulook,look.x,look.y,look.z);glUniform1f(ufl,flash);glUniform1f(ufade,fade);
      glUniform1f(uw,playing?ill.warp:0);glUniform1f(ug,playing?ill.glitch:0);glUniform1f(utm,ill.fxTime);
      M pre=ident();auto draw=[&](Mesh&m,const M&model,float lit,V tint,int tx=-1){if(!m.vao)return;glBindTexture(GL_TEXTURE_2D,tex[tx<0?m.tex:tx]);glBindVertexArray(m.vao);
@@ -389,6 +403,13 @@ void android_main(android_app*app){
       else if(m.group==3)draw(m,tr(-.6f,.86f,-1.995f)*scl(std::max(prg,.001f),1,1),0,white);
       else if(m.group==6)draw(m,tr(0,sinf(t*.2f)*.4f,0),0,white);
       else draw(m,ident(),playing?1:0,white);
+     }
+     if(!playing){V at=head+fwd*2.3f;float a=atan2f(cam.x-at.x,cam.z-at.z);
+      glUniform1f(uassembly,prg);draw(*by[9],tr(at.x,at.y,at.z)*rot(1,a)*scl(1.55f,1.55f,1),0,white,loadingTex);glUniform1f(uassembly,-1.f);
+      for(int edge=-1;edge<=1;edge+=2){V x=at+V{cosf(a)*edge*1.62f,0,-sinf(a)*edge*1.62f};
+       draw(*by[11],seg(x+V{0,-1.62f,0},x+V{0,1.62f,0},.025f),0,{1,.22f,.58f});}
+      for(int edge=-1;edge<=1;edge+=2){V x=at+V{0,edge*1.62f,0};
+       draw(*by[11],seg(x+V{-cosf(a)*1.62f,0,sinf(a)*1.62f},x+V{cosf(a)*1.62f,0,-sinf(a)*1.62f},.025f),0,{1,.22f,.58f});}
      }
      if(playing){
       auto photo=[&](float x,float z,float h){draw(*by[9],tr(x,-.2f,z)*rot(1,atan2f(cam.x-x,cam.z-z))*scl(h*.75f,h,1),0,white);};
