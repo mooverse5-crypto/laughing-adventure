@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Kawaii Manor – Lobby</title>
+  <style>
+    :root {
+      --bg: #1a1220;
+      --card: #2a1b33;
+      --pink: #ff7eb9;
+      --pink2: #ff4d9e;
+      --text: #f8e8f0;
+      --muted: #b89aad;
+      --ok: #7dffb3;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background: radial-gradient(ellipse at top, #3a2040 0%, var(--bg) 55%);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem 1rem;
+    }
+    h1 {
+      font-size: 1.9rem;
+      margin: 0 0 .3rem;
+      background: linear-gradient(90deg, var(--pink), #c9a0ff);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .sub { color: var(--muted); margin-bottom: 1.5rem; text-align: center; max-width: 28rem; }
+    .card {
+      background: var(--card);
+      border: 1px solid #4a3055;
+      border-radius: 16px;
+      padding: 1.25rem 1.4rem;
+      width: min(440px, 100%);
+      margin-bottom: 1rem;
+      box-shadow: 0 8px 32px rgba(0,0,0,.35);
+    }
+    label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: .35rem; }
+    input {
+      width: 100%;
+      padding: .65rem .8rem;
+      border-radius: 10px;
+      border: 1px solid #5a3a66;
+      background: #1e1426;
+      color: var(--text);
+      font-size: 1rem;
+      margin-bottom: .9rem;
+    }
+    button {
+      width: 100%;
+      padding: .75rem 1rem;
+      border: none;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--pink), var(--pink2));
+      color: #1a0a14;
+      font-weight: 700;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: transform .12s, filter .12s;
+    }
+    button:hover { filter: brightness(1.08); transform: translateY(-1px); }
+    button.secondary {
+      background: transparent;
+      border: 1px solid var(--pink);
+      color: var(--pink);
+      margin-top: .5rem;
+    }
+    .status {
+      font-family: ui-monospace, monospace;
+      font-size: .9rem;
+      background: #140e18;
+      padding: .8rem 1rem;
+      border-radius: 10px;
+      margin-top: .8rem;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    .room {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: .7rem 0;
+      border-bottom: 1px solid #3a2a42;
+    }
+    .room:last-child { border-bottom: none; }
+    .room button { width: auto; padding: .45rem .9rem; font-size: .9rem; }
+    .badge {
+      display: inline-block;
+      background: #3d2a48;
+      color: var(--ok);
+      padding: .15rem .5rem;
+      border-radius: 6px;
+      font-size: .8rem;
+      margin-left: .4rem;
+    }
+    .hint { font-size: .8rem; color: var(--muted); margin-top: .6rem; line-height: 1.4; }
+  </style>
+</head>
+<body>
+  <h1>Kawaii Manor</h1>
+  <p class="sub">Local host lobby · Create a room, then join from the headset / Godot client using the LAN IP and game port.</p>
+
+  <div class="card">
+    <label>Room name</label>
+    <input id="roomName" placeholder="Pink Manor Session" value="Pink Manor" />
+    <button id="btnCreate">Create / Host Room</button>
+    <div class="status" id="hostInfo">Waiting…</div>
+    <p class="hint">
+      After creating a room, start the Godot project (or APK) and choose <b>Host</b>.
+      Other players join with the IP shown below on game port <b>2456</b>.
+    </p>
+  </div>
+
+  <div class="card">
+    <h3 style="margin:0 0 .8rem;font-size:1.1rem;">Open rooms</h3>
+    <div id="roomList">Loading…</div>
+    <button class="secondary" id="btnRefresh" style="margin-top:1rem">Refresh</button>
+  </div>
+
+  <script>
+    const hostInfo = document.getElementById("hostInfo");
+    const roomList = document.getElementById("roomList");
+    let lanIp = "127.0.0.1";
+    let gamePort = 2456;
+
+    async function fetchStatus() {
+      const r = await fetch("/api/status");
+      const d = await r.json();
+      lanIp = d.lan_ip;
+      gamePort = d.game_port;
+      hostInfo.textContent =
+        `Web server LAN IP : ${d.lan_ip}\n` +
+        `Game (ENet) port  : ${d.game_port}\n` +
+        `Open rooms        : ${d.rooms.length}`;
+      renderRooms(d.rooms);
+    }
+
+    function renderRooms(rooms) {
+      if (!rooms.length) {
+        roomList.innerHTML = "<p style='color:var(--muted)'>No rooms yet. Create one above.</p>";
+        return;
+      }
+      roomList.innerHTML = rooms.map(r => `
+        <div class="room">
+          <div>
+            <strong>${escapeHtml(r.name)}</strong>
+            <span class="badge">${r.players}/${r.max}</span>
+            <div style="font-size:.8rem;color:var(--muted)">${r.host}:${r.game_port}</div>
+          </div>
+          <button data-id="${r.id}">Join</button>
+        </div>
+      `).join("");
+      roomList.querySelectorAll("button[data-id]").forEach(btn => {
+        btn.onclick = () => joinRoom(btn.dataset.id);
+      });
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({
+        "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"
+      })[c]);
+    }
+
+    async function createRoom() {
+      const name = document.getElementById("roomName").value || "Pink Manor";
+      const r = await fetch("/api/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, host: lanIp })
+      });
+      const d = await r.json();
+      if (d.ok) {
+        hostInfo.textContent =
+          `ROOM CREATED\n` +
+          `Name   : ${d.room.name}\n` +
+          `ID     : ${d.room.id}\n` +
+          `Join   : ${d.join_address}\n\n` +
+          `In Godot / APK → Host game, then others join ${d.join_address}`;
+        fetchStatus();
+      } else {
+        hostInfo.textContent = "Error: " + (d.error || "unknown");
+      }
+    }
+
+    async function joinRoom(id) {
+      const r = await fetch("/api/join", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id })
+      });
+      const d = await r.json();
+      if (d.ok) {
+        hostInfo.textContent =
+          `JOINED ROOM\n` +
+          `Name   : ${d.room.name}\n` +
+          `Join address for Godot client:\n${d.join_address}`;
+        alert(`Join address:\n${d.join_address}\n\nEnter this in the Godot multiplayer join field.`);
+        fetchStatus();
+      } else {
+        alert(d.error || "Could not join");
+      }
+    }
+
+    document.getElementById("btnCreate").onclick = createRoom;
+    document.getElementById("btnRefresh").onclick = fetchStatus;
+    fetchStatus();
+    setInterval(fetchStatus, 5000);
+  </script>
+</body>
+</html>

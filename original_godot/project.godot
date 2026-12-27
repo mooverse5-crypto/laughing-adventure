@@ -1,0 +1,24 @@
+; Engine configuration file.
+config_version=5
+
+[application]
+config/name="Kawaii Manor: Grand Estate"
+config/icon="res://assets/manor_boot_icon.svg"
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.3", "GL Compatibility")
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.035, 0.018, 0.045, 1)
+textures/default_filters/use_nearest_mipmap_filter=false
+
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=720
+
+[physics]
+3d/default_gravity=9.8
+
+[xr]
+openxr/enabled=true

@@ -1,0 +1,13 @@
+[configuration]
+entry_symbol = "pink_manor_illusion_library_init"
+compatibility_minimum = "4.2"
+reloadable = true
+
+[libraries]
+# Replace paths with the compiled library names for your platform.
+windows.debug.x86_64 = "res://bin/pink_manor_illusion.windows.template_debug.x86_64.dll"
+windows.release.x86_64 = "res://bin/pink_manor_illusion.windows.template_release.x86_64.dll"
+linux.debug.x86_64 = "res://bin/libpink_manor_illusion.linux.template_debug.x86_64.so"
+linux.release.x86_64 = "res://bin/libpink_manor_illusion.linux.template_release.x86_64.so"
+macos.debug = "res://bin/libpink_manor_illusion.macos.template_debug.framework"
+macos.release = "res://bin/libpink_manor_illusion.macos.template_release.framework"
