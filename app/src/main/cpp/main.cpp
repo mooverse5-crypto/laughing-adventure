@@ -23,6 +23,7 @@
 #include "egg.h"
 #include "shop.h"
 #include "settings.h"
+#include "locomotion.h"
 #define CHECK(x) do{XrResult r_=(x);if(XR_FAILED(r_)){__android_log_print(ANDROID_LOG_ERROR,"manor","%s: %d",#x,(int)r_);abort();}}while(0)
 
 struct M{float m[16];};
@@ -271,15 +272,15 @@ void android_main(android_app*app){
     for(int i=0;i<2;i++){
      if(handOk[i]&&had[i]){
       V d=hand[i]-prev[i];
-      float mult=(grip[i]>.45f||hand[i].y+1.65f<.55f)?1.55f:0.55f; // strong when grip / low reach
+      float mult=Locomotion::swingMultiplier(hand[i].y,hl.y,grip[i]>.45f);
       pull=pull-rotY(d,yaw)*mult;
       // climb: gripping with hand raised pulls body upward
-      if(grip[i]>.5f&&hand[i].y>.25f)climbY+=-d.y*4.2f;
+      if(Locomotion::canClimb(hand[i].y,hl.y,grip[i]>.5f))climbY+=-d.y*4.2f;
       n++;
      }
      had[i]=handOk[i];prev[i]=hand[i];}
     pull.y=0;V want=n?pull*(2.8f/(n*dt)):V{};
-    if(len(want)>.25f){armV=armV+(want-armV)*std::min(1.f,dt*16);if(len(armV)>14)armV=norm(armV)*14;}else armV=armV*expf(-2.6f*dt);
+    if(Locomotion::swingActive(len(want))){armV=armV+(want-armV)*std::min(1.f,dt*16);if(len(armV)>14)armV=norm(armV)*14;}else armV=armV*expf(-2.6f*dt);
     // small vertical from climb / upward swings
     if(climbY>0.4f)armV.y+=std::min(climbY,6.f);
     armV.y*=expf(-4.f*dt); // damp vertical so you don't float forever

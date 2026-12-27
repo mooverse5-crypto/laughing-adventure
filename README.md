@@ -27,6 +27,7 @@ Head bows show in the mirror and pink camera.
 ## Controls (Gorilla Tag style)
 - **Arm swing** – swing your arms to walk / run (stronger while gripping). Free-swing still works at lower strength.
 - **Climb** – grip with a raised or extended hand; your body is pulled toward the hand.
+- Arm swing and climbing adapt to your tracked head height.
 - Left stick: walk (backup). Hold left trigger: sprint.
 - Right stick: 45° turn.
 - Hold grip and pull (or reach low): classic arm-pull also still active.
